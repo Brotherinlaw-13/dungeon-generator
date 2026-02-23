@@ -25,6 +25,12 @@ class DungeonGenerator {
         this.FLOOR = 1;
         this.CORRIDOR = 2;
         this.DOOR = 3;
+        this.TRAP = 4;
+        this.TREASURE = 5;
+        this.MONSTER = 6;
+        
+        // Content data
+        this.content = new Map(); // Maps "x,y" to content objects
         
         this.initGrid();
         this.setupControls();
@@ -172,6 +178,7 @@ class DungeonGenerator {
         this.initGrid();
         this.rooms = [];
         this.corridors = [];
+        this.content.clear();
         
         // Create root node covering entire dungeon area
         const root = new this.BSPNode(1, 1, this.width - 2, this.height - 2);
@@ -184,6 +191,9 @@ class DungeonGenerator {
         
         // Connect rooms with corridors
         this.createCorridors(root);
+        
+        // Generate content (traps, treasures, monsters)
+        this.generateContent();
         
         // Render the dungeon
         this.render();
@@ -418,6 +428,121 @@ class DungeonGenerator {
                   y >= room.y && y < room.y + room.height));
     }
     
+    generateContent() {
+        // Clear existing content
+        this.content.clear();
+        
+        // Define content types and their properties
+        const traps = [
+            {name: 'Spike Pit', danger: 'medium', description: 'DC 15 Perception to spot, 2d6 piercing damage'},
+            {name: 'Poison Dart', danger: 'low', description: 'DC 12 Dex save or 1d4 poison damage + poisoned'},
+            {name: 'Magic Mouth', danger: 'low', description: 'Triggers alarm when creatures approach'},
+            {name: 'Web Trap', danger: 'medium', description: 'DC 14 Dex save or restrained, DC 12 Str to break'},
+            {name: 'Fire Runes', danger: 'high', description: 'DC 18 Investigation to disarm, 3d6 fire damage'}
+        ];
+        
+        const treasures = [
+            {name: 'Gold Coins', value: 'low', description: '2d6 × 10 gold pieces'},
+            {name: 'Gems', value: 'medium', description: '1d3 gems worth 50gp each'},
+            {name: 'Magic Scroll', value: 'medium', description: 'Spell scroll (1st-2nd level)'},
+            {name: 'Potion Cache', value: 'medium', description: '1d4 healing potions'},
+            {name: 'Ancient Artifact', value: 'high', description: 'Rare magic item or relic'},
+            {name: 'Jewelry', value: 'low', description: 'Ornate ring or amulet (25-75gp)'}
+        ];
+        
+        const monsters = [
+            {name: 'Goblin Scouts', cr: '1/4', description: '1d4 goblins guarding the area'},
+            {name: 'Giant Rats', cr: '1/8', description: '2d4 rats, aggressive and hungry'},
+            {name: 'Skeleton Warriors', cr: '1/4', description: '1d6 animated skeletons'},
+            {name: 'Orc Patrol', cr: '1/2', description: '1d3 orcs on patrol'},
+            {name: 'Dire Wolf', cr: '1', description: 'Lone wolf, very territorial'},
+            {name: 'Ogre Brute', cr: '2', description: 'Single ogre, probably hungry'},
+            {name: 'Gelatinous Cube', cr: '2', description: 'Corridor cleaner, contains treasure'},
+            {name: 'Owlbear', cr: '3', description: 'Territorial beast in its lair'}
+        ];
+        
+        // Place content in rooms based on size and type
+        this.rooms.forEach((room, index) => {
+            const roomSize = room.width * room.height;
+            const roomCenter = {
+                x: room.x + Math.floor(room.width / 2),
+                y: room.y + Math.floor(room.height / 2)
+            };
+            
+            // Larger rooms get more content
+            const contentDensity = roomSize > 20 ? 0.7 : roomSize > 8 ? 0.5 : 0.3;
+            
+            // Maybe place a monster (40% chance for larger rooms, 20% for small)
+            if (Math.random() < (roomSize > 15 ? 0.4 : 0.2)) {
+                const monster = monsters[Math.floor(Math.random() * monsters.length)];
+                const pos = this.getRandomRoomPosition(room);
+                if (pos && this.grid[pos.y][pos.x] === this.FLOOR) {
+                    this.grid[pos.y][pos.x] = this.MONSTER;
+                    this.content.set(`${pos.x},${pos.y}`, {
+                        type: 'monster',
+                        ...monster
+                    });
+                }
+            }
+            
+            // Maybe place treasure (30% chance)
+            if (Math.random() < contentDensity) {
+                const treasure = treasures[Math.floor(Math.random() * treasures.length)];
+                const pos = this.getRandomRoomPosition(room);
+                if (pos && this.grid[pos.y][pos.x] === this.FLOOR) {
+                    this.grid[pos.y][pos.x] = this.TREASURE;
+                    this.content.set(`${pos.x},${pos.y}`, {
+                        type: 'treasure',
+                        ...treasure
+                    });
+                }
+            }
+            
+            // Maybe place a trap (25% chance, higher for valuable rooms)
+            const trapChance = this.hasNearbyTreasure(room) ? 0.4 : 0.25;
+            if (Math.random() < trapChance) {
+                const trap = traps[Math.floor(Math.random() * traps.length)];
+                const pos = this.getRandomRoomPosition(room);
+                if (pos && this.grid[pos.y][pos.x] === this.FLOOR) {
+                    this.grid[pos.y][pos.x] = this.TRAP;
+                    this.content.set(`${pos.x},${pos.y}`, {
+                        type: 'trap',
+                        ...trap
+                    });
+                }
+            }
+        });
+        
+        console.log(`Generated content: ${Array.from(this.content.values()).filter(c => c.type === 'monster').length} monsters, ${Array.from(this.content.values()).filter(c => c.type === 'treasure').length} treasures, ${Array.from(this.content.values()).filter(c => c.type === 'trap').length} traps`);
+    }
+    
+    getRandomRoomPosition(room) {
+        // Get a random position inside the room (not on edges to avoid door overlap)
+        const attempts = 10;
+        for (let i = 0; i < attempts; i++) {
+            const x = room.x + 1 + Math.floor(Math.random() * (room.width - 2));
+            const y = room.y + 1 + Math.floor(Math.random() * (room.height - 2));
+            if (x >= 0 && x < this.width && y >= 0 && y < this.height) {
+                return {x, y};
+            }
+        }
+        return null;
+    }
+    
+    hasNearbyTreasure(room) {
+        // Check if this room or adjacent rooms have treasure
+        for (let [coords, content] of this.content.entries()) {
+            if (content.type === 'treasure') {
+                const [x, y] = coords.split(',').map(Number);
+                if (x >= room.x - 3 && x <= room.x + room.width + 3 &&
+                    y >= room.y - 3 && y <= room.y + room.height + 3) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    
     render() {
         // Clear canvas
         this.ctx.fillStyle = '#000000';
@@ -455,6 +580,15 @@ class DungeonGenerator {
                     case this.DOOR:
                         this.ctx.fillStyle = '#ffaa00';
                         break;
+                    case this.TRAP:
+                        this.ctx.fillStyle = '#ff4444'; // Red for traps
+                        break;
+                    case this.TREASURE:
+                        this.ctx.fillStyle = '#ffff00'; // Gold for treasure
+                        break;
+                    case this.MONSTER:
+                        this.ctx.fillStyle = '#ff00ff'; // Magenta for monsters
+                        break;
                 }
                 
                 this.ctx.fillRect(
@@ -463,6 +597,29 @@ class DungeonGenerator {
                     this.cellSize,
                     this.cellSize
                 );
+                
+                // Draw content symbols at higher zoom levels
+                if (this.scale > 1.2 && (cellType === this.TRAP || cellType === this.TREASURE || cellType === this.MONSTER)) {
+                    this.ctx.fillStyle = '#000000';
+                    this.ctx.font = `${Math.floor(this.cellSize * 0.7)}px Arial`;
+                    this.ctx.textAlign = 'center';
+                    this.ctx.textBaseline = 'middle';
+                    
+                    const centerX = x * this.cellSize + this.cellSize / 2;
+                    const centerY = y * this.cellSize + this.cellSize / 2;
+                    
+                    switch (cellType) {
+                        case this.TRAP:
+                            this.ctx.fillText('⚠', centerX, centerY);
+                            break;
+                        case this.TREASURE:
+                            this.ctx.fillText('💰', centerX, centerY);
+                            break;
+                        case this.MONSTER:
+                            this.ctx.fillText('👹', centerX, centerY);
+                            break;
+                    }
+                }
                 
                 // Draw grid lines at higher zoom levels
                 if (this.scale > 1.5) {
@@ -486,14 +643,25 @@ class DungeonGenerator {
     }
     
     drawUI() {
-        // Draw zoom level indicator
+        // Count content types
+        const contentStats = {monsters: 0, treasures: 0, traps: 0};
+        for (let content of this.content.values()) {
+            if (content.type === 'monster') contentStats.monsters++;
+            else if (content.type === 'treasure') contentStats.treasures++;
+            else if (content.type === 'trap') contentStats.traps++;
+        }
+        
+        // Draw stats panel (expanded)
         this.ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-        this.ctx.fillRect(10, 10, 150, 60);
+        this.ctx.fillRect(10, 10, 150, 105);
         this.ctx.fillStyle = '#ffaa00';
         this.ctx.font = '12px Courier New';
         this.ctx.fillText(`Zoom: ${Math.round(this.scale * 100)}%`, 20, 30);
         this.ctx.fillText(`Rooms: ${this.rooms.length}`, 20, 45);
         this.ctx.fillText(`Corridors: ${this.corridors.length}`, 20, 60);
+        this.ctx.fillText(`👹 Monsters: ${contentStats.monsters}`, 20, 75);
+        this.ctx.fillText(`💰 Treasures: ${contentStats.treasures}`, 20, 90);
+        this.ctx.fillText(`⚠ Traps: ${contentStats.traps}`, 20, 105);
         
         // Draw controls hint
         this.ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
@@ -552,6 +720,17 @@ function updateStats() {
 }
 
 function exportDungeon() {
+    // Count content for metadata
+    const contentStats = {monsters: 0, treasures: 0, traps: 0};
+    const contentArray = [];
+    for (let [coords, content] of dungeonGen.content.entries()) {
+        const [x, y] = coords.split(',').map(Number);
+        contentArray.push({x, y, ...content});
+        if (content.type === 'monster') contentStats.monsters++;
+        else if (content.type === 'treasure') contentStats.treasures++;
+        else if (content.type === 'trap') contentStats.traps++;
+    }
+    
     // Create downloadable map data
     const mapData = {
         metadata: {
@@ -559,10 +738,12 @@ function exportDungeon() {
             generated: new Date().toISOString(),
             dimensions: { width: dungeonGen.width, height: dungeonGen.height },
             roomCount: dungeonGen.rooms.length,
-            corridorCount: dungeonGen.corridors.length
+            corridorCount: dungeonGen.corridors.length,
+            contentCounts: contentStats
         },
         rooms: dungeonGen.rooms,
         corridors: dungeonGen.corridors,
+        content: contentArray,
         grid: dungeonGen.grid
     };
     
@@ -606,6 +787,15 @@ function exportAsPNG() {
                     break;
                 case dungeonGen.DOOR:
                     exportCtx.fillStyle = '#ffaa00';
+                    break;
+                case dungeonGen.TRAP:
+                    exportCtx.fillStyle = '#ff4444';
+                    break;
+                case dungeonGen.TREASURE:
+                    exportCtx.fillStyle = '#ffff00';
+                    break;
+                case dungeonGen.MONSTER:
+                    exportCtx.fillStyle = '#ff00ff';
                     break;
             }
             
