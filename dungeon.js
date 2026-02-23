@@ -1,3 +1,75 @@
+// Theme system
+const themes = {
+    classic: {
+        name: 'Classic Dungeon',
+        colors: {
+            wall: '#333333',
+            floor: '#cccccc',
+            corridor: '#888888',
+            door: '#ffaa00',
+            trap: '#ff4444',
+            treasure: '#ffff00',
+            monster: '#ff00ff'
+        },
+        symbols: {
+            trap: '⚠',
+            treasure: '💰',
+            monster: '👹'
+        }
+    },
+    ice: {
+        name: 'Ice Cave',
+        colors: {
+            wall: '#4a6fa5',
+            floor: '#d6e7ff',
+            corridor: '#9bb9e8',
+            door: '#87ceeb',
+            trap: '#4169e1',
+            treasure: '#e0ffff',
+            monster: '#191970'
+        },
+        symbols: {
+            trap: '❄',
+            treasure: '💎',
+            monster: '🧊'
+        }
+    },
+    fire: {
+        name: 'Fire Dungeon',
+        colors: {
+            wall: '#8B0000',
+            floor: '#FF6347',
+            corridor: '#DC143C',
+            door: '#FFD700',
+            trap: '#FF0000',
+            treasure: '#FFA500',
+            monster: '#B22222'
+        },
+        symbols: {
+            trap: '🔥',
+            treasure: '🔥',
+            monster: '👿'
+        }
+    },
+    nature: {
+        name: 'Nature Cave',
+        colors: {
+            wall: '#2F4F2F',
+            floor: '#90EE90',
+            corridor: '#228B22',
+            door: '#8FBC8F',
+            trap: '#6B8E23',
+            treasure: '#FFFF00',
+            monster: '#556B2F'
+        },
+        symbols: {
+            trap: '🌿',
+            treasure: '🌟',
+            monster: '🐺'
+        }
+    }
+};
+
 // Dungeon Generator using Binary Space Partitioning (BSP)
 class DungeonGenerator {
     constructor(canvas) {
@@ -31,6 +103,15 @@ class DungeonGenerator {
         
         // Content data
         this.content = new Map(); // Maps "x,y" to content objects
+        
+        // Configurable generation parameters
+        this.minRoomSize = 6;
+        this.maxRoomSize = 15;
+        this.maxDepth = 8;
+        this.contentMultiplier = 1.0;
+        
+        // Theme support
+        this.theme = themes.classic;
         
         this.initGrid();
         this.setupControls();
@@ -184,7 +265,7 @@ class DungeonGenerator {
         const root = new this.BSPNode(1, 1, this.width - 2, this.height - 2);
         
         // Split the space recursively
-        this.splitNode(root, 0, 6); // max depth of 6
+        this.splitNode(root, 0, this.maxDepth);
         
         // Create rooms in leaf nodes
         this.createRooms(root);
@@ -249,8 +330,10 @@ class DungeonGenerator {
             this.createRooms(node.right);
         } else {
             // Leaf node - create room
-            const roomWidth = Math.floor(node.width * 0.6) + Math.floor(Math.random() * (node.width * 0.3));
-            const roomHeight = Math.floor(node.height * 0.6) + Math.floor(Math.random() * (node.height * 0.3));
+            const maxWidth = Math.min(node.width - 2, this.maxRoomSize);
+            const maxHeight = Math.min(node.height - 2, this.maxRoomSize);
+            const roomWidth = Math.max(this.minRoomSize, Math.floor(this.minRoomSize + Math.random() * (maxWidth - this.minRoomSize + 1)));
+            const roomHeight = Math.max(this.minRoomSize, Math.floor(this.minRoomSize + Math.random() * (maxHeight - this.minRoomSize + 1)));
             const roomX = node.x + Math.floor(Math.random() * (node.width - roomWidth));
             const roomY = node.y + Math.floor(Math.random() * (node.height - roomHeight));
             
@@ -569,25 +652,25 @@ class DungeonGenerator {
                 
                 switch (cellType) {
                     case this.WALL:
-                        this.ctx.fillStyle = '#333333';
+                        this.ctx.fillStyle = this.theme.colors.wall;
                         break;
                     case this.FLOOR:
-                        this.ctx.fillStyle = '#cccccc';
+                        this.ctx.fillStyle = this.theme.colors.floor;
                         break;
                     case this.CORRIDOR:
-                        this.ctx.fillStyle = '#888888';
+                        this.ctx.fillStyle = this.theme.colors.corridor;
                         break;
                     case this.DOOR:
-                        this.ctx.fillStyle = '#ffaa00';
+                        this.ctx.fillStyle = this.theme.colors.door;
                         break;
                     case this.TRAP:
-                        this.ctx.fillStyle = '#ff4444'; // Red for traps
+                        this.ctx.fillStyle = this.theme.colors.trap;
                         break;
                     case this.TREASURE:
-                        this.ctx.fillStyle = '#ffff00'; // Gold for treasure
+                        this.ctx.fillStyle = this.theme.colors.treasure;
                         break;
                     case this.MONSTER:
-                        this.ctx.fillStyle = '#ff00ff'; // Magenta for monsters
+                        this.ctx.fillStyle = this.theme.colors.monster;
                         break;
                 }
                 
@@ -813,4 +896,63 @@ function exportAsPNG() {
     link.href = exportCanvas.toDataURL('image/png');
     link.download = `dungeon-${Date.now()}.png`;
     link.click();
+}
+
+// Settings panel functions
+function toggleSettings() {
+    const panel = document.getElementById('settingsPanel');
+    panel.classList.toggle('collapsed');
+    
+    const header = panel.querySelector('h3');
+    if (panel.classList.contains('collapsed')) {
+        header.textContent = '⚙️ Generation Settings (Click to expand)';
+    } else {
+        header.textContent = '⚙️ Generation Settings (Click to collapse)';
+    }
+}
+
+function applySettings() {
+    const width = parseInt(document.getElementById('dungeonWidth').value);
+    const height = parseInt(document.getElementById('dungeonHeight').value);
+    const minRoomSize = parseInt(document.getElementById('minRoomSize').value);
+    const maxRoomSize = parseInt(document.getElementById('maxRoomSize').value);
+    const maxDepth = parseInt(document.getElementById('maxDepth').value);
+    const contentDensity = document.getElementById('contentDensity').value;
+    
+    // Update dungeon generator settings
+    dungeonGen.width = width;
+    dungeonGen.height = height;
+    dungeonGen.minRoomSize = minRoomSize;
+    dungeonGen.maxRoomSize = maxRoomSize;
+    dungeonGen.maxDepth = maxDepth;
+    
+    // Set content density multipliers
+    switch (contentDensity) {
+        case 'sparse':
+            dungeonGen.contentMultiplier = 0.5;
+            break;
+        case 'normal':
+            dungeonGen.contentMultiplier = 1.0;
+            break;
+        case 'dense':
+            dungeonGen.contentMultiplier = 1.5;
+            break;
+    }
+    
+    // Regenerate with new settings
+    generateDungeon();
+}
+
+let currentTheme = 'classic';
+
+function setTheme(themeName) {
+    currentTheme = themeName;
+    
+    // Update active button
+    document.querySelectorAll('.theme-button').forEach(btn => btn.classList.remove('active'));
+    event.target.classList.add('active');
+    
+    // Update dungeon generator theme
+    dungeonGen.theme = themes[themeName];
+    dungeonGen.render();
 }
