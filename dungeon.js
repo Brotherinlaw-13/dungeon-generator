@@ -10,6 +10,16 @@ class DungeonGenerator {
         this.rooms = [];
         this.corridors = [];
         
+        // Interactive controls
+        this.scale = 1;
+        this.offsetX = 0;
+        this.offsetY = 0;
+        this.isDragging = false;
+        this.lastMouseX = 0;
+        this.lastMouseY = 0;
+        this.minScale = 0.3;
+        this.maxScale = 3;
+        
         // Cell types
         this.WALL = 0;
         this.FLOOR = 1;
@@ -17,6 +27,7 @@ class DungeonGenerator {
         this.DOOR = 3;
         
         this.initGrid();
+        this.setupControls();
     }
     
     initGrid() {
@@ -28,6 +39,118 @@ class DungeonGenerator {
                 this.grid[y][x] = this.WALL;
             }
         }
+    }
+
+    setupControls() {
+        // Mouse wheel zoom
+        this.canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const rect = this.canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            
+            const zoom = e.deltaY > 0 ? 0.9 : 1.1;
+            const newScale = Math.max(this.minScale, Math.min(this.maxScale, this.scale * zoom));
+            
+            if (newScale !== this.scale) {
+                // Zoom toward mouse position
+                const worldX = (mouseX - this.offsetX) / this.scale;
+                const worldY = (mouseY - this.offsetY) / this.scale;
+                
+                this.scale = newScale;
+                this.offsetX = mouseX - worldX * this.scale;
+                this.offsetY = mouseY - worldY * this.scale;
+                
+                this.render();
+            }
+        });
+        
+        // Mouse drag to pan
+        this.canvas.addEventListener('mousedown', (e) => {
+            this.isDragging = true;
+            this.lastMouseX = e.clientX;
+            this.lastMouseY = e.clientY;
+            this.canvas.style.cursor = 'grabbing';
+        });
+        
+        this.canvas.addEventListener('mousemove', (e) => {
+            if (this.isDragging) {
+                const deltaX = e.clientX - this.lastMouseX;
+                const deltaY = e.clientY - this.lastMouseY;
+                
+                this.offsetX += deltaX;
+                this.offsetY += deltaY;
+                
+                this.lastMouseX = e.clientX;
+                this.lastMouseY = e.clientY;
+                
+                this.render();
+            }
+        });
+        
+        this.canvas.addEventListener('mouseup', () => {
+            this.isDragging = false;
+            this.canvas.style.cursor = 'grab';
+        });
+        
+        this.canvas.addEventListener('mouseleave', () => {
+            this.isDragging = false;
+            this.canvas.style.cursor = 'default';
+        });
+        
+        // Set default cursor
+        this.canvas.style.cursor = 'grab';
+        
+        // Keyboard controls
+        document.addEventListener('keydown', (e) => {
+            switch(e.key) {
+                case 'r':
+                case 'R':
+                    this.generate();
+                    break;
+                case '0':
+                    this.resetView();
+                    break;
+                case '+':
+                case '=':
+                    this.zoomIn();
+                    break;
+                case '-':
+                    this.zoomOut();
+                    break;
+            }
+        });
+    }
+
+    zoomIn() {
+        const centerX = this.canvas.width / 2;
+        const centerY = this.canvas.height / 2;
+        const worldX = (centerX - this.offsetX) / this.scale;
+        const worldY = (centerY - this.offsetY) / this.scale;
+        
+        this.scale = Math.min(this.maxScale, this.scale * 1.2);
+        this.offsetX = centerX - worldX * this.scale;
+        this.offsetY = centerY - worldY * this.scale;
+        this.render();
+    }
+
+    zoomOut() {
+        const centerX = this.canvas.width / 2;
+        const centerY = this.canvas.height / 2;
+        const worldX = (centerX - this.offsetX) / this.scale;
+        const worldY = (centerY - this.offsetY) / this.scale;
+        
+        this.scale = Math.max(this.minScale, this.scale * 0.8);
+        this.offsetX = centerX - worldX * this.scale;
+        this.offsetY = centerY - worldY * this.scale;
+        this.render();
+    }
+
+    resetView() {
+        this.scale = 1;
+        this.offsetX = 0;
+        this.offsetY = 0;
+        this.render();
     }
     
     // BSP Node for recursive space partitioning
@@ -300,9 +423,23 @@ class DungeonGenerator {
         this.ctx.fillStyle = '#000000';
         this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         
-        // Draw grid
-        for (let y = 0; y < this.height; y++) {
-            for (let x = 0; x < this.width; x++) {
+        // Save context state
+        this.ctx.save();
+        
+        // Apply transformations
+        this.ctx.translate(this.offsetX, this.offsetY);
+        this.ctx.scale(this.scale, this.scale);
+        
+        // Calculate visible area to optimize rendering
+        const scaledCellSize = this.cellSize * this.scale;
+        const startX = Math.max(0, Math.floor(-this.offsetX / scaledCellSize));
+        const endX = Math.min(this.width, Math.ceil((this.canvas.width - this.offsetX) / scaledCellSize));
+        const startY = Math.max(0, Math.floor(-this.offsetY / scaledCellSize));
+        const endY = Math.min(this.height, Math.ceil((this.canvas.height - this.offsetY) / scaledCellSize));
+        
+        // Draw only visible cells
+        for (let y = startY; y < endY; y++) {
+            for (let x = startX; x < endX; x++) {
                 const cellType = this.grid[y][x];
                 
                 switch (cellType) {
@@ -326,8 +463,48 @@ class DungeonGenerator {
                     this.cellSize,
                     this.cellSize
                 );
+                
+                // Draw grid lines at higher zoom levels
+                if (this.scale > 1.5) {
+                    this.ctx.strokeStyle = '#555555';
+                    this.ctx.lineWidth = 0.5 / this.scale;
+                    this.ctx.strokeRect(
+                        x * this.cellSize,
+                        y * this.cellSize,
+                        this.cellSize,
+                        this.cellSize
+                    );
+                }
             }
         }
+        
+        // Restore context state
+        this.ctx.restore();
+        
+        // Draw UI overlay
+        this.drawUI();
+    }
+    
+    drawUI() {
+        // Draw zoom level indicator
+        this.ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+        this.ctx.fillRect(10, 10, 150, 60);
+        this.ctx.fillStyle = '#ffaa00';
+        this.ctx.font = '12px Courier New';
+        this.ctx.fillText(`Zoom: ${Math.round(this.scale * 100)}%`, 20, 30);
+        this.ctx.fillText(`Rooms: ${this.rooms.length}`, 20, 45);
+        this.ctx.fillText(`Corridors: ${this.corridors.length}`, 20, 60);
+        
+        // Draw controls hint
+        this.ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+        this.ctx.fillRect(this.canvas.width - 200, 10, 190, 80);
+        this.ctx.fillStyle = '#aaa';
+        this.ctx.font = '10px Courier New';
+        this.ctx.fillText('Controls:', this.canvas.width - 190, 25);
+        this.ctx.fillText('Mouse wheel: Zoom', this.canvas.width - 190, 40);
+        this.ctx.fillText('Drag: Pan', this.canvas.width - 190, 52);
+        this.ctx.fillText('R: Regenerate', this.canvas.width - 190, 64);
+        this.ctx.fillText('0: Reset view', this.canvas.width - 190, 76);
     }
 }
 
@@ -339,14 +516,111 @@ window.addEventListener('DOMContentLoaded', () => {
     const canvas = document.getElementById('dungeonCanvas');
     dungeonGen = new DungeonGenerator(canvas);
     dungeonGen.generate(); // Generate initial dungeon
+    updateStats(); // Update UI stats
 });
 
 // UI Functions
 function generateDungeon() {
     dungeonGen.generate();
+    updateStats();
+}
+
+function resetView() {
+    dungeonGen.resetView();
+}
+
+function zoomIn() {
+    dungeonGen.zoomIn();
+}
+
+function zoomOut() {
+    dungeonGen.zoomOut();
+}
+
+function updateStats() {
+    const stats = document.getElementById('dungeonStats');
+    if (stats) {
+        const totalCorridorCells = dungeonGen.corridors.reduce((sum, c) => sum + c.cells, 0);
+        let doorCount = 0;
+        for (let y = 0; y < dungeonGen.height; y++) {
+            for (let x = 0; x < dungeonGen.width; x++) {
+                if (dungeonGen.grid[y][x] === dungeonGen.DOOR) doorCount++;
+            }
+        }
+        stats.textContent = `Generated ${dungeonGen.rooms.length} rooms, ${dungeonGen.corridors.length} corridors (${totalCorridorCells} cells), ${doorCount} doors`;
+    }
 }
 
 function exportDungeon() {
-    // TODO: Implement export functionality
-    alert("Export functionality coming soon!");
+    // Create downloadable map data
+    const mapData = {
+        metadata: {
+            algorithm: 'Binary Space Partitioning (BSP)',
+            generated: new Date().toISOString(),
+            dimensions: { width: dungeonGen.width, height: dungeonGen.height },
+            roomCount: dungeonGen.rooms.length,
+            corridorCount: dungeonGen.corridors.length
+        },
+        rooms: dungeonGen.rooms,
+        corridors: dungeonGen.corridors,
+        grid: dungeonGen.grid
+    };
+    
+    // Create and download JSON file
+    const dataStr = JSON.stringify(mapData, null, 2);
+    const dataBlob = new Blob([dataStr], { type: 'application/json' });
+    const url = URL.createObjectURL(dataBlob);
+    
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `dungeon-${Date.now()}.json`;
+    link.click();
+    
+    URL.revokeObjectURL(url);
+    
+    // Also export as PNG
+    exportAsPNG();
+}
+
+function exportAsPNG() {
+    // Create a temporary canvas for export (without UI overlay)
+    const exportCanvas = document.createElement('canvas');
+    exportCanvas.width = dungeonGen.width * dungeonGen.cellSize;
+    exportCanvas.height = dungeonGen.height * dungeonGen.cellSize;
+    const exportCtx = exportCanvas.getContext('2d');
+    
+    // Draw the dungeon at 1:1 scale
+    for (let y = 0; y < dungeonGen.height; y++) {
+        for (let x = 0; x < dungeonGen.width; x++) {
+            const cellType = dungeonGen.grid[y][x];
+            
+            switch (cellType) {
+                case dungeonGen.WALL:
+                    exportCtx.fillStyle = '#333333';
+                    break;
+                case dungeonGen.FLOOR:
+                    exportCtx.fillStyle = '#cccccc';
+                    break;
+                case dungeonGen.CORRIDOR:
+                    exportCtx.fillStyle = '#888888';
+                    break;
+                case dungeonGen.DOOR:
+                    exportCtx.fillStyle = '#ffaa00';
+                    break;
+            }
+            
+            exportCtx.fillRect(
+                x * dungeonGen.cellSize,
+                y * dungeonGen.cellSize,
+                dungeonGen.cellSize,
+                dungeonGen.cellSize
+            );
+        }
+    }
+    
+    // Download the image
+    const link = document.createElement('a');
+    link.href = exportCanvas.toDataURL('image/png');
+    link.download = `dungeon-${Date.now()}.png`;
+    link.click();
 }

@@ -55,13 +55,17 @@
     <div class="container">
         <h1>⚔️ Dungeon Generator ⚔️</h1>
         <div class="controls">
-            <button onclick="generateDungeon()">Generate New Dungeon</button>
-            <button onclick="exportDungeon()">Export Map</button>
+            <button onclick="generateDungeon()">🎲 Generate New Dungeon</button>
+            <button onclick="resetView()">🔄 Reset View</button>
+            <button onclick="zoomIn()">🔍 Zoom In</button>
+            <button onclick="zoomOut()">🔎 Zoom Out</button>
+            <button onclick="exportDungeon()">💾 Export Map</button>
         </div>
         <canvas id="dungeonCanvas" width="800" height="600"></canvas>
         <div class="info">
             <p>Algorithm: Binary Space Partitioning (BSP)</p>
-            <p>Click "Generate New Dungeon" to create a new layout</p>
+            <p>🖱️ Drag to pan • 🖲️ Mouse wheel to zoom • ⌨️ Press 'R' to regenerate</p>
+            <p id="dungeonStats">Click "Generate New Dungeon" to create a new layout</p>
         </div>
     </div>
     <script src="dungeon.js"></script>
